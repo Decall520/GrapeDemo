@@ -1,6 +1,7 @@
 # GrapeDemo
 
 现代化的个人任务管理 Web 应用。纯前端单页应用（SPA），数据保存在浏览器 LocalStorage，支持深浅色主题与手机/桌面自适应，使用 Docker + Nginx 容器化托管。
+已配置 GitHub Pages 子路径构建（`base: '/GrapeDemo/'`），预期线上地址：<https://decall520.github.io/GrapeDemo/>；GitHub Actions 自动部署工作流需在仓库凭据具备 `workflow` scope 后补入（见下文配置项）。
 
 ## 功能清单
 
@@ -19,7 +20,7 @@
 - 样式：Tailwind CSS 3
 - 数据存储：浏览器 LocalStorage
 - 测试：Vitest + React Testing Library + jsdom
-- 部署：Docker 多阶段构建 + Nginx 静态托管
+- 部署：GitHub Pages + GitHub Actions（自动），Docker 多阶段构建 + Nginx 静态托管（可选）
 
 ## 本地开发
 
@@ -44,7 +45,28 @@ npm run preview    # 本地预览构建产物
 npm test -- --run
 ```
 
-测试覆盖：新增/编辑/删除、完成状态切换、筛选、搜索、统计、LocalStorage 持久化、主题切换，以及空列表、空标题校验、损坏存储回退、搜索无结果等边界场景。
+测试覆盖：新增/编辑/删除、完成状态切换、筛选、搜索、统计、LocalStorage 持久化、主题切换，以及空列表、空标题校验、损坏存储回退、搜索无结果等边界场景；`tests/deploy-config.test.ts` 校验 GitHub Pages 子路径 `base` 与 Nginx 子路径兼容配置。
+
+## GitHub Pages 自动部署
+
+线上地址：<https://decall520.github.io/GrapeDemo/>（合入 `main` 后由 GitHub Actions 自动发布）。
+
+- `vite.config.ts` 设置 `base: '/GrapeDemo/'`，构建产物资源引用以 `/GrapeDemo/` 开头（GitHub Pages 项目站点子路径）。
+- 部署工作流 `.github/workflows/deploy.yml`（待具备 `workflow` scope 后补入）约定行为：
+  - 触发：`push` 到 `main` 分支，或手动 `workflow_dispatch`。
+  - 步骤：`npm ci` → `npm test -- --run` → `npm run build` → `actions/configure-pages` → `actions/upload-pages-artifact`（`path: dist`）→ `actions/deploy-pages`。
+  - 权限：`contents: read`、`pages: write`、`id-token: write`；并发组 `pages`。
+  - 凭据：仅使用 GitHub 内置 `GITHUB_TOKEN`，不依赖任何第三方云服务密钥。
+  - 测试或构建任一步骤失败时，工作流中止，不会执行发布步骤。
+
+仓库需具备的配置项（一次性，需仓库管理员在 GitHub 页面设置）：
+
+1. **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**（不要选 Deploy from a branch）。
+2. **Settings → Actions → General → Workflow permissions** 允许 GitHub Actions 执行（Pages 发布使用工作流内声明的 `pages: write` 与 `id-token: write` 权限）。
+3. **写入工作流文件所需凭据权限**：推送 `.github/workflows/*.yml` 的 GitHub 凭据必须带有 `workflow` scope（classic PAT）或 GitHub App 的 Workflows 写权限，否则 GitHub 会拒绝推送工作流文件。
+4. 若仓库启用了分支保护或环境审批，需允许 `github-pages` 环境部署。
+
+部署触发方式：PR 合入 `main` 后自动触发；也可在 **Actions → Deploy to GitHub Pages → Run workflow** 手动触发。部署完成后访问 <https://decall520.github.io/GrapeDemo/>，验证页面显示、静态资源加载（`/GrapeDemo/assets/*`）、任务增删改/筛选/搜索/统计/主题切换，以及刷新后 LocalStorage 数据保留。
 
 ## Docker 构建与运行
 
@@ -54,6 +76,8 @@ docker run -d -p 8080:80 --name grapedemo grapedemo
 ```
 
 访问地址：<http://localhost:8080>
+
+> 说明：构建产物使用 `/GrapeDemo/` 子路径，`nginx.conf` 已追加 `/GrapeDemo/` 重写分支，因此容器内访问 `http://localhost:8080/` 或 `http://localhost:8080/GrapeDemo/` 均可正常加载页面与静态资源。
 
 停止并清理容器：
 
@@ -83,7 +107,9 @@ docker rm -f grapedemo
 ## 目录结构
 
 ```
-├── docs/issue-1/          # 需求/方案/任务拆解文档
+├── docs/issue-1/          # 需求/方案/任务拆解文档（任务管理应用）
+├── docs/issue-4/          # 需求/方案/任务拆解文档（GitHub Pages 部署）
+├── tests/                 # 部署配置校验测试（vitest）
 ├── src/
 │   ├── components/        # TaskForm / TaskItem / TaskList / FilterBar / StatsCards / ThemeToggle
 │   ├── hooks/             # useTasks / useTheme
